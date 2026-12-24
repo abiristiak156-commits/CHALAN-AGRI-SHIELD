@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CHALAN-AGRI-SHIELD | Advanced Precision Agri & Flood C2</title>
+<style>
+  body { background:#040b07; color:#ecfdf5; font-family:Consolas,monospace; padding:16px; margin:0; }
+  header { display:flex; justify-content:space-between; border-bottom:1px solid #059669; padding-bottom:10px; margin-bottom:14px; flex-wrap:wrap; }
+  h1 { color:#34d399; font-size:1.32rem; margin:0; }
+  .grid { display:grid; grid-template-columns:1.3fr 1fr; gap:14px; }
+  @media(max-width:850px){ .grid{ grid-template-columns:1fr; } }
+  .card { background:#081810; border:1px solid #059669; border-radius:8px; padding:13px; }
+  canvas { width:100%; height:290px; background:#020805; border:1px solid #059669; border-radius:6px; display:block; }
+  .controls { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; background:#05100a; padding:10px; border-radius:6px; }
+  label { font-size:0.78rem; color:#6ee7b7; display:block; }
+  input[type=range] { width:100%; accent-color:#10b981; }
+  .box { background:#05100a; border-left:4px solid #34d399; padding:8px; margin-bottom:8px; font-size:0.81rem; line-height:1.4; }
+  .badge { display:inline-block; padding:2px 6px; border-radius:4px; font-size:0.75rem; font-weight:bold; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>CHALAN-AGRI-SHIELD // HYDRO-SATELLITE & LoRaWAN C2</h1><small style="color:#6ee7b7;">FAO-56 Evapotranspiration, Muskingum Flood Routing, Multi-Spectral NDVI & Solar Microgrid</small></div>
+  <div style="text-align:right;color:#38bdf8;font-size:0.84rem;"><strong>Istiak Abir & Nusrat Jahan Orin</strong><br><small style="color:#94a3b8;">Department of ICE, BAUET</small></div>
+</header>
+<div class="grid">
+  <div class="card">
+    <canvas id="agriCanvas" width="560" height="290"></canvas>
+    <div class="controls">
+      <div>
+        <label>Soil Moisture: <span id="moistVal">26</span>%</label>
+        <input type="range" id="moistSlider" min="12" max="55" value="26" oninput="updateLive()">
+      </div>
+      <div>
+        <label>Upstream Rain (Atrai): <span id="rainVal">85</span> mm</label>
+        <input type="range" id="rainSlider" min="0" max="180" value="85" oninput="updateLive()">
+      </div>
+      <div>
+        <label>Soil Nitrogen (N): <span id="nVal">38</span> ppm</label>
+        <input type="range" id="nSlider" min="15" max="80" value="38" oninput="updateLive()">
+      </div>
+      <div>
+        <label>LoRa Node Distance: <span id="distVal">14.2</span> km</label>
+        <input type="range" id="distSlider" min="2" max="22" step="0.2" value="14.2" oninput="updateLive()">
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="box" id="m1"></div>
+    <div class="box" id="m2" style="border-color:#f59e0b;"></div>
+    <div class="box" id="m3" style="border-color:#a855f7;"></div>
+    <div class="box" id="m4" style="border-color:#38bdf8;"></div>
+    <div class="box" id="m5" style="border-color:#ec4899;"></div>
+  </div>
+</div>
+<script>
+const c = document.getElementById('agriCanvas'), ctx = c.getContext('2d');
+function updateLive(){
+  const moist = +document.getElementById('moistSlider').value;
+  const rain = +document.getElementById('rainSlider').value;
+  const nit = +document.getElementById('nSlider').value;
+  const dist = +document.getElementById('distSlider').value;
+  document.getElementById('moistVal').innerText = moist;
+  document.getElementById('rainVal').innerText = rain;
+  document.getElementById('nVal').innerText = nit;
+  document.getElementById('distVal').innerText = dist;
+
+  // Calculations
+  const et0 = (4.85 + (35 - moist)*0.04).toFixed(2);
+  const pumpOn = moist < 32;
+  const riverLevel = (13.10 + rain * 0.0082).toFixed(2);
+  const floodAlert = riverLevel >= 13.75;
+  const ndvi = floodAlert ? 0.44 : (0.58 + (nit/250)).toFixed(3);
+  const rssi = (-91.7 - 27 * Math.log10(dist)).toFixed(1);
+
+  // Canvas Render
+  ctx.clearRect(0,0,560,290);
+  ctx.strokeStyle='#064e3b';
+  for(let x=0;x<560;x+=40){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,290); ctx.stroke(); }
+
+  // Hydrograph Curve (Atrai River Level)
+  ctx.strokeStyle = floodAlert ? '#ef4444' : '#38bdf8'; ctx.lineWidth=2.5;
+  ctx.beginPath();
+  for(let i=0;i<=12;i++){
+    let px = 35 + i*40;
+    let py = 220 - ((12.8 + (rain/180)*Math.sin(i*0.26)*1.6) - 12.0)*75;
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+
+  // Danger Threshold Line (13.75m)
+  ctx.strokeStyle='#f59e0b'; ctx.setLineDash([5,5]);
+  ctx.beginPath(); ctx.moveTo(35,88); ctx.lineTo(520,88); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle='#fbbf24'; ctx.fillText('ATRAI RIVER DANGER MARK (13.75m)', 40, 80);
+
+  // Status Overlay
+  ctx.fillStyle = floodAlert ? '#ef4444' : '#34d399';
+  ctx.fillText(`PREDICTED CHALAN BEEL LEVEL: ${riverLevel}m | NDVI: ${ndvi} | LoRa RSSI: ${rssi} dBm`, 40, 265);
+
+  // Update Modules
+  document.getElementById('m1').innerHTML = `<strong>MOD 1 (FAO-56 & NPK):</strong> ET₀: ${et0} mm/d | ${nit < 45 ? '<span style="color:#fbbf24;">Urea Deficit (Add N)</span>' : 'NPK Optimal'}`;
+  document.getElementById('m2').innerHTML = `<strong>MOD 2 (MUSKINGUM FLOOD):</strong> Level <strong>${riverLevel}m</strong> -> ${floodAlert ? '<span style="color:#ef4444;">CRITICAL FLOOD ALERT!</span>' : 'Safe Embankment'}`;
+  document.getElementById('m3').innerHTML = `<strong>MOD 3 (SATELLITE NDVI):</strong> Index <strong>${ndvi}</strong> -> ${floodAlert ? 'Submergence Risk' : 'Healthy Paddy Canopy'}`;
+  document.getElementById('m4').innerHTML = `<strong>MOD 4 (LoRaWAN 915MHz):</strong> Dist ${dist}km | RSSI: <strong>${rssi} dBm</strong> (SF11 Mesh Active)`;
+  document.getElementById('m5').innerHTML = `<strong>MOD 5 & 6 (SOLAR & SMS):</strong> Pump: <strong>${pumpOn ? 'ON (4.8kW Solar)' : 'STANDBY'}</strong> | ${floodAlert ? 'Bangla Harvest SMS Sent!' : 'Monitoring'}`;
+}
+updateLive();
+</script>
+</body>
+</html>
